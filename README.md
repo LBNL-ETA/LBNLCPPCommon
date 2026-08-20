@@ -254,10 +254,10 @@ Extended optional with C++23-like monadic operations.
 |--------|-------------|
 | `and_then` | Chain optional-returning operations |
 | `or_else` | Provide fallback for empty optional |
-| `map` / `transform` | Transform contained value |
+| `transform` | Transform contained value |
 | `value_or` | Get value or fallback |
 
-Also includes `average_optional()` for computing averages of optional vectors.
+Also includes `apply_if_present()` for side-effect-only use of an optional's value.
 
 ### ExpectedExt ([docs/expected.md](docs/expected.md))
 

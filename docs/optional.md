@@ -116,16 +116,13 @@ int main() {
 
 ---
 
-## map / transform
+## transform
 
-Transforms the contained value if present. Unlike `and_then`, the function returns a plain value (not an optional). `transform` is the C++23-aligned name; `map` is an alias.
+Transforms the contained value if present. Unlike `and_then`, the function returns a plain value (not an optional). `transform` is the C++23-aligned name.
 
 ```cpp
 template<typename Func>
-constexpr auto map(Func && func) const;
-
-template<typename Func>
-constexpr auto transform(Func && func) const;  // C++23-aligned alias
+constexpr auto transform(Func && func) const;
 ```
 
 ### Example
@@ -320,30 +317,26 @@ int main() {
 
 The `optional_utils.hxx` header provides additional utilities for working with collections of optionals.
 
-### average_optional
+### apply_if_present
 
-Computes the average of a vector of optional values, ignoring empty entries.
+Invokes a function with the contained value when the optional is engaged; does nothing otherwise. Intended for the common "optional field -> setter" pattern, where the callable exists purely for its side effect (the monadic `and_then` deliberately rejects void-returning functions).
 
 ```cpp
 #include <lbnl/optional_utils.hxx>
 
 int main() {
-    std::vector<std::optional<double>> values = {
-        1.0, std::nullopt, 3.0, std::nullopt, 5.0
-    };
+    std::optional<double> thickness = 0.003;
 
-    auto avg = lbnl::average_optional(values);
-    // avg = 3.0 (average of 1.0, 3.0, 5.0)
+    lbnl::apply_if_present(thickness, [](double value) {
+        std::cout << "Thickness: " << value << '\n';
+    });
 
-    std::vector<std::optional<double>> allEmpty = {
-        std::nullopt, std::nullopt
-    };
-    auto noAvg = lbnl::average_optional(allEmpty);
-    // noAvg = std::nullopt
+    std::optional<double> empty;
+    lbnl::apply_if_present(empty, [](double value) {
+        std::cout << "Never printed\n";
+    });
 }
 ```
-
-**Note:** For integer types, this performs integer division which truncates the result. For example, the average of `{1, 2}` returns `1`, not `1.5`. Use floating-point types if precise averaging is required.
 
 ---
 
