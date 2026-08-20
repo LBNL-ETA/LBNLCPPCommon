@@ -2,6 +2,13 @@
 
 #include <lbnl/optional.hxx>
 
+// This file deliberately exercises the deprecated non-C++23 shapes; the
+// deprecation warnings are the feature under test, not a defect.
+#if defined(_MSC_VER)
+#    pragma warning(disable : 4996)
+#else
+#    pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
 
 // Test and_then with a valid optional
 TEST(OptionalTest, AndThen_WithValue)

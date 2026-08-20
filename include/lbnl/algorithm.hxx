@@ -297,4 +297,20 @@ namespace lbnl
         return to_vector(range | std::views::transform(std::forward<Func>(func)));
     }
 
+    //! Concatenates two ranges into a vector, preserving order: every element of
+    //! range1 followed by every element of range2. Unlike merge(), no sorting is
+    //! assumed or produced.
+    //! \param range1 The range whose elements come first.
+    //! \param range2 The range whose elements follow.
+    //! \return A vector containing range1's elements followed by range2's.
+    template<std::ranges::input_range R1, std::ranges::input_range R2>
+    [[nodiscard]] constexpr auto concat(const R1 & range1, const R2 & range2)
+    {
+        std::vector<std::ranges::range_value_t<R1>> result;
+        result.reserve(std::ranges::distance(range1) + std::ranges::distance(range2));
+        result.insert(result.end(), std::ranges::begin(range1), std::ranges::end(range1));
+        result.insert(result.end(), std::ranges::begin(range2), std::ranges::end(range2));
+        return result;
+    }
+
 }   // namespace lbnl

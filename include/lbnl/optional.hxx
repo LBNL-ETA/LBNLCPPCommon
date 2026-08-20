@@ -34,6 +34,12 @@ namespace lbnl
 
         template<class R>
         constexpr auto to_ext_from(R && r);
+
+        //! A type the monadic operations accept as "an optional": the C++23-shaped
+        //! forms require the callable to return one of these.
+        template<typename Candidate>
+        concept optional_like =
+          is_std_optional<Candidate>::value || is_optional_ext<Candidate>::value;
     }   // namespace detail
 
     // ---------------- OptionalExt ----------------
@@ -82,74 +88,133 @@ namespace lbnl
             return m_opt.operator->();
         }
 
-        //! Applies a function if this optional contains a value.
-        //! The function may return:
-        //! - a plain value,
-        //! - another std::optional,
-        //! - an OptionalExt,
-        //! - or void.
+        //! Chains an operation on success. Matches C++23 std::optional::and_then:
+        //! the function must return std::optional (or OptionalExt).
         template<typename Func>
-        constexpr auto and_then(Func && func) const
+            requires detail::optional_like<std::remove_cvref_t<std::invoke_result_t<Func, const T &>>>
+        constexpr auto and_then(Func && func) const &
         {
-            using Raw = std::invoke_result_t<Func, const T &>;
-            using RR = std::remove_cvref_t<Raw>;
-
+            using RR = std::remove_cvref_t<std::invoke_result_t<Func, const T &>>;
             if(!m_opt)
             {
                 return detail::to_ext_empty<RR>();
             }
-
-            if constexpr(std::is_void_v<RR>)
-            {
-                std::invoke(std::forward<Func>(func), *m_opt);
-                return OptionalExt<std::monostate>(std::monostate{});
-            }
-            else
-            {
-                auto r = std::invoke(std::forward<Func>(func), *m_opt);
-                return detail::to_ext_from(std::move(r));
-            }
+            return detail::to_ext_from(std::invoke(std::forward<Func>(func), *m_opt));
         }
 
-        //! Returns current value if present, otherwise calls fallback function.
-        //! Works with both value-returning and void-returning fallbacks.
-        //! For void fallbacks: executes side effect and returns OptionalExt<std::monostate>.
-        //! For value fallbacks: the function must return T or something convertible to T.
+        //! Rvalue overload: moves the contained value into the function
+        //! (matches C++23 semantics).
         template<typename Func>
-        constexpr auto or_else(Func && func) const
+            requires detail::optional_like<std::remove_cvref_t<std::invoke_result_t<Func, T &&>>>
+        constexpr auto and_then(Func && func) &&
         {
-            using Result = std::invoke_result_t<Func>;
+            using RR = std::remove_cvref_t<std::invoke_result_t<Func, T &&>>;
+            if(!m_opt)
+            {
+                return detail::to_ext_empty<RR>();
+            }
+            return detail::to_ext_from(std::invoke(std::forward<Func>(func), std::move(*m_opt)));
+        }
 
-            if constexpr(std::is_void_v<Result>)
+        //! DEPRECATED shape: C++23 std::optional::and_then rejects void-returning
+        //! functions, so this call site will not survive the C++23 cutover.
+        template<typename Func>
+            requires std::is_void_v<std::invoke_result_t<Func, const T &>>
+        [[deprecated("void-returning and_then has no C++23 equivalent; use an if statement instead")]]
+        constexpr auto and_then(Func && func) const &
+        {
+            if(!m_opt)
             {
-                if(!m_opt)
-                {
-                    std::invoke(std::forward<Func>(func));
-                }
-                return OptionalExt<std::monostate>(std::monostate{});
+                return OptionalExt<std::monostate>(std::nullopt);
             }
-            else
+            std::invoke(std::forward<Func>(func), *m_opt);
+            return OptionalExt<std::monostate>(std::monostate{});
+        }
+
+        //! DEPRECATED shape: C++23 std::optional::and_then requires an
+        //! optional-returning function; plain-value transforms belong to transform().
+        template<typename Func>
+            requires(!std::is_void_v<std::invoke_result_t<Func, const T &>>
+                     && !detail::optional_like<std::remove_cvref_t<std::invoke_result_t<Func, const T &>>>)
+        [[deprecated("and_then with a plain-value function is not C++23; use transform() instead")]]
+        constexpr auto and_then(Func && func) const &
+        {
+            return transform(std::forward<Func>(func));
+        }
+
+        //! Fallback when empty. Matches C++23 std::optional::or_else: the function
+        //! must return std::optional<T> (or OptionalExt<T>).
+        template<typename Func>
+            requires detail::optional_like<std::remove_cvref_t<std::invoke_result_t<Func>>>
+        constexpr auto or_else(Func && func) const &
+        {
+            if(m_opt)
             {
-                if(m_opt)
-                {
-                    return *this;
-                }
-                else
-                {
-                    return OptionalExt<T>(std::invoke(std::forward<Func>(func)));
-                }
+                return *this;
             }
+            return detail::to_ext_from(std::invoke(std::forward<Func>(func)));
+        }
+
+        //! Rvalue overload: moves the value through on success
+        //! (matches C++23 semantics).
+        template<typename Func>
+            requires detail::optional_like<std::remove_cvref_t<std::invoke_result_t<Func>>>
+        constexpr auto or_else(Func && func) &&
+        {
+            if(m_opt)
+            {
+                return std::move(*this);
+            }
+            return detail::to_ext_from(std::invoke(std::forward<Func>(func)));
+        }
+
+        //! DEPRECATED shape: C++23 std::optional::or_else requires an
+        //! optional-returning function; a plain fallback value belongs to value_or().
+        template<typename Func>
+            requires(!std::is_void_v<std::invoke_result_t<Func>>
+                     && !detail::optional_like<std::remove_cvref_t<std::invoke_result_t<Func>>>)
+        [[deprecated("or_else with a plain-value function is not C++23; use value_or() instead")]]
+        constexpr auto or_else(Func && func) const &
+        {
+            if(m_opt)
+            {
+                return *this;
+            }
+            return OptionalExt<T>(std::invoke(std::forward<Func>(func)));
+        }
+
+        //! DEPRECATED shape: C++23 std::optional::or_else rejects void-returning
+        //! functions, so this call site will not survive the C++23 cutover.
+        template<typename Func>
+            requires std::is_void_v<std::invoke_result_t<Func>>
+        [[deprecated("void-returning or_else has no C++23 equivalent; use an if statement instead")]]
+        constexpr auto or_else(Func && func) const &
+        {
+            if(!m_opt)
+            {
+                std::invoke(std::forward<Func>(func));
+            }
+            return OptionalExt<std::monostate>(std::monostate{});
         }
 
         //! Returns the contained value if present, or a fallback value otherwise.
         template<typename U>
-        [[nodiscard]] constexpr T value_or(U && fallback) const
+        [[nodiscard]] constexpr T value_or(U && fallback) const &
         {
             return m_opt.value_or(std::forward<U>(fallback));
         }
 
+        //! Rvalue overload: moves the contained value out (matches C++23 semantics).
+        template<typename U>
+        [[nodiscard]] constexpr T value_or(U && fallback) &&
+        {
+            return std::move(m_opt).value_or(std::forward<U>(fallback));
+        }
+
+        //! Transforms the contained value. Matches C++23 std::optional::transform:
+        //! the function returns a plain value.
         template<typename Func>
-        constexpr auto map(Func && func) const
+        constexpr auto transform(Func && func) const &
         {
             using U = std::invoke_result_t<Func, const T &>;
             if(m_opt)
@@ -162,11 +227,20 @@ namespace lbnl
             }
         }
 
-        // C++23-like synonym for map
+        //! Rvalue overload: moves the contained value into the function
+        //! (matches C++23 semantics).
         template<typename Func>
-        constexpr auto transform(Func && func) const
+        constexpr auto transform(Func && func) &&
         {
-            return map(std::forward<Func>(func));
+            using U = std::remove_cvref_t<std::invoke_result_t<Func, T &&>>;
+            if(m_opt)
+            {
+                return OptionalExt<U>(std::invoke(std::forward<Func>(func), std::move(*m_opt)));
+            }
+            else
+            {
+                return OptionalExt<U>(std::nullopt);
+            }
         }
 
         //! Access the underlying std::optional<T>
@@ -296,6 +370,14 @@ namespace lbnl
     [[nodiscard]] constexpr auto extend(const std::optional<T> & opt)
     {
         return OptionalExt<T>(opt);
+    }
+
+    // Rvalue overload: a temporary optional (e.g. a function result) moves into the
+    // wrapper instead of being copied.
+    template<typename T>
+    [[nodiscard]] constexpr auto extend(std::optional<T> && opt)
+    {
+        return OptionalExt<T>(std::move(opt));
     }
 
     // Variant helper

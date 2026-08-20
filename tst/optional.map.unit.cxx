@@ -24,14 +24,15 @@ TEST(OptionalExtTransformTest, Transform_SkipsOnEmpty)
     EXPECT_FALSE(result.raw().has_value());
 }
 
-TEST(OptionalExtTransformTest, MapAliasEqualsTransform)
+TEST(OptionalExtTransformTest, TransformOnLvalueAndTemporaryAgree)
 {
     std::optional<int> opt = 5;
+    const auto held{lbnl::extend(opt)};
 
-    auto map_result = lbnl::extend(opt).map([](int x) { return x + 1; });
-    auto transform_result = lbnl::extend(opt).transform([](int x) { return x + 1; });
+    auto lvalue_result = held.transform([](int x) { return x + 1; });
+    auto temporary_result = lbnl::extend(opt).transform([](int x) { return x + 1; });
 
-    ASSERT_TRUE(map_result.raw().has_value());
-    ASSERT_TRUE(transform_result.raw().has_value());
-    EXPECT_EQ(map_result.raw().value(), transform_result.raw().value());
+    ASSERT_TRUE(lvalue_result.raw().has_value());
+    ASSERT_TRUE(temporary_result.raw().has_value());
+    EXPECT_EQ(lvalue_result.raw().value(), temporary_result.raw().value());
 }

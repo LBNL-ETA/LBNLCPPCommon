@@ -121,15 +121,22 @@ namespace lbnl
 
         //! Returns the contained value or the provided alternative
         template<typename U>
-        [[nodiscard]] constexpr T value_or(U && alt) const
+        [[nodiscard]] constexpr T value_or(U && alt) const &
         {
             return has_value() ? value() : static_cast<T>(std::forward<U>(alt));
+        }
+
+        //! Rvalue overload: moves the contained value out (matches C++23 semantics).
+        template<typename U>
+        [[nodiscard]] constexpr T value_or(U && alt) &&
+        {
+            return has_value() ? std::move(value()) : static_cast<T>(std::forward<U>(alt));
         }
 
         //! Chains an operation on success. The function must return ExpectedExt<U, E>.
         //! For plain-value transforms, use transform() instead (matches C++23 semantics).
         template<typename Func>
-        [[nodiscard]] constexpr auto and_then(Func && func) const
+        [[nodiscard]] constexpr auto and_then(Func && func) const &
         {
             using Raw = std::invoke_result_t<Func, const T &>;
             static_assert(is_expected_ext<Raw>::value,
@@ -145,9 +152,28 @@ namespace lbnl
             return std::invoke(std::forward<Func>(func), value());
         }
 
+        //! Rvalue overload: moves the contained value into the function, so chaining
+        //! on a temporary never copies a heavy payload (matches C++23 semantics).
+        template<typename Func>
+        [[nodiscard]] constexpr auto and_then(Func && func) &&
+        {
+            using Raw = std::remove_cvref_t<std::invoke_result_t<Func, T &&>>;
+            static_assert(is_expected_ext<Raw>::value,
+                          "and_then requires a function returning ExpectedExt; "
+                          "use transform() for plain values");
+
+            using U = typename Raw::value_type;
+            using Ret = ExpectedExt<U, E>;
+            if(!has_value())
+            {
+                return Ret(Unexpected<E>(std::move(error())));
+            }
+            return std::invoke(std::forward<Func>(func), std::move(value()));
+        }
+
         //! Fallback handler if there's an error
         template<typename Func>
-        [[nodiscard]] constexpr auto or_else(Func && func) const
+        [[nodiscard]] constexpr auto or_else(Func && func) const &
         {
             if(has_value())
             {
@@ -159,10 +185,25 @@ namespace lbnl
             }
         }
 
+        //! Rvalue overload: moves the value through on success and moves the error
+        //! into the fallback (matches C++23 semantics).
+        template<typename Func>
+        [[nodiscard]] constexpr auto or_else(Func && func) &&
+        {
+            if(has_value())
+            {
+                return std::move(*this);
+            }
+            else
+            {
+                return std::invoke(std::forward<Func>(func), std::move(error()));
+            }
+        }
+
         //! Transforms the success value. The function returns a plain value (not ExpectedExt).
         //! Matches C++23 std::expected::transform.
         template<typename Func>
-        [[nodiscard]] constexpr auto transform(Func && func) const
+        [[nodiscard]] constexpr auto transform(Func && func) const &
         {
             using U = std::remove_cvref_t<std::invoke_result_t<Func, const T &>>;
 
@@ -176,9 +217,26 @@ namespace lbnl
             }
         }
 
+        //! Rvalue overload: moves the contained value into the function
+        //! (matches C++23 semantics).
+        template<typename Func>
+        [[nodiscard]] constexpr auto transform(Func && func) &&
+        {
+            using U = std::remove_cvref_t<std::invoke_result_t<Func, T &&>>;
+
+            if(has_value())
+            {
+                return ExpectedExt<U, E>(std::invoke(std::forward<Func>(func), std::move(value())));
+            }
+            else
+            {
+                return ExpectedExt<U, E>(Unexpected<E>(std::move(error())));
+            }
+        }
+
         //! Transforms the error value. Matches C++23 std::expected::transform_error.
         template<typename Func>
-        [[nodiscard]] constexpr auto transform_error(Func && func) const
+        [[nodiscard]] constexpr auto transform_error(Func && func) const &
         {
             using E2 = std::remove_cvref_t<std::invoke_result_t<Func, const E &>>;
 
@@ -189,6 +247,24 @@ namespace lbnl
             else
             {
                 return ExpectedExt<T, E2>(Unexpected<E2>(std::invoke(std::forward<Func>(func), error())));
+            }
+        }
+
+        //! Rvalue overload: moves the value through and moves the error into the
+        //! function (matches C++23 semantics).
+        template<typename Func>
+        [[nodiscard]] constexpr auto transform_error(Func && func) &&
+        {
+            using E2 = std::remove_cvref_t<std::invoke_result_t<Func, E &&>>;
+
+            if(has_value())
+            {
+                return ExpectedExt<T, E2>(std::move(value()));
+            }
+            else
+            {
+                return ExpectedExt<T, E2>(
+                  Unexpected<E2>(std::invoke(std::forward<Func>(func), std::move(error()))));
             }
         }
 
