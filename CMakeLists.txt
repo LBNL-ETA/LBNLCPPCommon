@@ -76,8 +76,10 @@ if (CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
             GIT_TAG v1.17.0
     )
 
-    # Force GoogleTest to use the same runtime library as the project
-    if (MSVC)
+    # Force GoogleTest to use the same runtime library as the project. WIN32 and
+    # not MSVC: clang with the GNU-style driver targets the same runtime but is
+    # not MSVC, and GoogleTest would otherwise pick the static one for itself.
+    if (WIN32)
         set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
     endif()
 
