@@ -42,18 +42,18 @@ All dependencies (currently just GoogleTest) are downloaded automatically via CM
 
 ### Presets
 
-`CMakePresets.json` ships four visible configure presets, plus two hidden inheritance bases used by both the shipped variants and any personal compiler presets:
+`CMakePresets.json` ships two configure presets. Debug or Release is chosen when building, not when configuring:
 
-| Preset | When to use it |
-|---|---|
-| `default-debug` / `default-release` | Standard configure on any platform; CI. Fetches everything from declared remotes. Picks the system default compiler (MSVC on Windows, system `cc`/`c++` on Linux/macOS). |
-| `local-debug` / `local-release` | Consume sibling working copies of dependencies instead of fetching them. |
+| Configure preset | When to use it | Build / test presets |
+|---|---|---|
+| `default` | Standard configure. Fetches everything from declared remotes. Picks the system default compiler (MSVC on Windows, system `cc`/`c++` on Linux/macOS). | `default-debug`, `default-release` |
+| `local` | Consume sibling working copies of dependencies instead of fetching them. | `local-debug`, `local-release` |
 
 Examples:
 
 ```
-cmake --preset default-release
-cmake --preset local-debug
+cmake --preset default
+cmake --preset local
 ```
 
 `local` expects a sibling directory layout — `../googletest` next to `../LBNLCPPCommon`. Currently overridden:
@@ -62,11 +62,11 @@ cmake --preset local-debug
 |------------|--------------|
 | googletest | `../googletest` |
 
-Missing siblings fall back to the declared remote automatically, so `local-*` is safe to invoke even if you don't have the sibling checked out.
+Missing siblings fall back to the declared remote automatically, so `local` is safe to invoke even if you don't have the sibling checked out.
 
 #### Per-machine compiler presets (`CMakeUserPresets.json`)
 
-`CMakePresets.json` ships only the four `default-*` / `local-*` framework presets — no compiler choices. To get explicit per-compiler presets (`vs2022-debug`, `gcc-13-release`, `clang-18-debug`, etc.), each developer maintains their own `CMakeUserPresets.json` next to `CMakePresets.json`. It is gitignored, read automatically by CMake (and CLion, VS Code, etc.), and stays on the developer's machine.
+`CMakePresets.json` ships only the `default` / `local` framework presets — no compiler choices. To get explicit per-compiler presets (`vs2022-debug`, `gcc-13-release`, `clang-18-debug`, etc.), each developer maintains their own `CMakeUserPresets.json` next to `CMakePresets.json`. It is gitignored, read automatically by CMake (and CLion, VS Code, etc.), and stays on the developer's machine.
 
 Personal presets `inherit` from one of the shipped presets (usually `local`, which gives you sibling-repo overrides for free) and override whatever they want. A complete realistic example — building with WSL Clang on a Windows machine, with CLion 2023.2+ routed through the WSL toolchain automatically:
 
@@ -103,15 +103,28 @@ A few things going on in that one preset:
 
 Add as many of those blocks as you have toolchains you want explicit presets for (one per compiler × build type). Each gets its own `binaryDir` so Debug and Release artifacts don't clobber each other.
 
-Alternative if you don't want a personal preset at all: set `CC` and `CXX` environment variables in your shell rc (`~/.bashrc`, PowerShell profile) before invoking `cmake --preset default-release`. CMake picks them up. Tradeoff — affects every CMake project on your machine, not just this one.
+Alternative if you don't want a personal preset at all: set `CC` and `CXX` environment variables in your shell rc (`~/.bashrc`, PowerShell profile) before invoking `cmake --preset default`. CMake picks them up. Tradeoff — affects every CMake project on your machine, not just this one.
 
 ### Build and test
 
-Each preset lands in its own subdirectory under `build/`:
+Each configure preset lands in its own subdirectory under `build/` (`build/default`, `build/local`) and holds both Debug and Release:
 
 ```
-cmake --build build/default-release --parallel
-ctest --test-dir build/default-release --output-on-failure
+cmake --preset default
+cmake --build --preset default-release
+ctest --preset default-release
+```
+
+Or all three steps in one command, with a workflow preset of the same name:
+
+```
+cmake --workflow --preset default-release
+```
+
+Choosing Debug or Release at build time needs a multi-configuration generator, which is the default on Windows (Visual Studio). The default on Linux and macOS (Makefiles) fixes the build type at configure time: there the presets build Release, also the `-debug` ones. For a Debug build on those platforms, configure with the build type:
+
+```
+cmake --preset default -DCMAKE_BUILD_TYPE=Debug
 ```
 
 ### Manual configure (without presets)

@@ -28,6 +28,20 @@ if(LBNL_LOCAL_SIBLINGS)
     endforeach()
 endif()
 
+# The presets choose Debug/Release at build time, which only multi-configuration
+# generators (Visual Studio, Xcode, Ninja Multi-Config) can do. A
+# single-configuration generator (Makefiles, plain Ninja) fixes the build type at
+# configure time, and with none given it would build unoptimized. Default to
+# Release there, so the presets work with nothing but CMake and a compiler.
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    get_property(_is_multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+    if(NOT _is_multi_config AND NOT CMAKE_BUILD_TYPE)
+        set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+        message(STATUS "Single-configuration generator: building Release. "
+                       "For Debug, configure with -DCMAKE_BUILD_TYPE=Debug.")
+    endif()
+endif()
+
 # Create a header-only library
 add_library(LBNLCPPCommon INTERFACE)
 
