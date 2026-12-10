@@ -5,7 +5,10 @@
             "name": "default",
             "displayName": "Default (dependencies from remotes)",
             "description": "Fetches all dependencies from their declared remotes via FetchContent. Debug/Release is chosen at build time (use the default-debug / default-release build presets).",
-            "binaryDir": "${sourceDir}/build/default"
+            "binaryDir": "${sourceDir}/build/default",
+            "cacheVariables": {
+                "CMAKE_CONFIGURATION_TYPES": "Release;Debug;RelWithDebInfo;MinSizeRel"
+            }
         },
         {
             "name": "local",

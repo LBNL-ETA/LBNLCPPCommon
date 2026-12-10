@@ -35,6 +35,13 @@ endif()
 # Release there, so the presets work with nothing but CMake and a compiler.
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     get_property(_is_multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+    if(NOT _is_multi_config)
+        # The presets list the configurations (Release first) for the
+        # multi-configuration generators; it means nothing here. Reading it
+        # first keeps CMake from warning that the variable was not used.
+        set(_ignored_configuration_types "${CMAKE_CONFIGURATION_TYPES}")
+        unset(CMAKE_CONFIGURATION_TYPES CACHE)
+    endif()
     if(NOT _is_multi_config AND NOT CMAKE_BUILD_TYPE)
         set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
         message(STATUS "Single-configuration generator: building Release. "
@@ -53,7 +60,8 @@ target_compile_features(LBNLCPPCommon INTERFACE cxx_std_20)
 
 # Only add GoogleTest if this is the top-level project
 if (CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
-    include(CTest) # Enables testing in CMake
+    # enable_testing() only: include(CTest) would also add the dashboard targets
+    # (Continuous, Nightly, ...), whose update step resets the working tree.
     enable_testing()
 
     if (MSVC)
